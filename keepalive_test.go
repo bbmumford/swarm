@@ -206,15 +206,16 @@ func TestAnAnswerWithAnUnsentNonceChangesNothing(t *testing.T) {
 	if srtt, _ := f.e.peers.liveness("a"); srtt != 0 {
 		t.Fatalf("an answer with an unsent nonce set srtt %v", srtt)
 	}
-	for i := 0; i < 5; i++ {
-		f.tickAfter(15 * time.Second)
-	}
-	if !f.isTreeEdge("a") {
-		t.Fatalf("an answer with an unsent nonce made the peer demotable")
-	}
+	f.tickAfter(15 * time.Second)
+	f.tickAfter(15 * time.Second)
+	f.tp.keepalives("a")
 	f.answer("a", n, 0)
 	if srtt, _ := f.e.peers.liveness("a"); srtt != 0 {
 		t.Fatalf("an answer to a superseded probe set srtt %v", srtt)
+	}
+	f.tickAfter(15 * time.Second)
+	if _, demoted := f.e.peers.liveness("a"); !demoted || f.isTreeEdge("a") {
+		t.Fatalf("answers with an unsent and a superseded nonce cleared the misses: not demoted after three")
 	}
 }
 
@@ -238,14 +239,21 @@ func TestAPeerIsDemotedAfterItsMissedKeepalives(t *testing.T) {
 	}
 }
 
-func TestAPeerThatNeverAnsweredIsNeverDemoted(t *testing.T) {
+func TestAPeerThatNeverAnswersIsDemotedAfterItsMissedKeepalives(t *testing.T) {
 	f := newLiveFixture(t, nil, "a")
 	f.e.peers.SetTreeEdge("a", true)
-	for i := 0; i < 10; i++ {
-		f.tickAfter(15 * time.Second)
-	}
+	f.tickAfter(0)
+	f.tickAfter(15 * time.Second)
+	f.tickAfter(15 * time.Second)
 	if _, demoted := f.e.peers.liveness("a"); demoted || !f.isTreeEdge("a") {
-		t.Fatalf("a peer that never answered a keepalive was demoted")
+		t.Fatalf("demoted after two misses")
+	}
+	f.tickAfter(15 * time.Second)
+	if _, demoted := f.e.peers.liveness("a"); !demoted || f.isTreeEdge("a") {
+		t.Fatalf("a peer that never answered a keepalive was not demoted out of the tree after three misses")
+	}
+	if len(f.events) != 1 || f.events[0] != "a demoted" {
+		t.Fatalf("liveness events %v, want [a demoted]", f.events)
 	}
 }
 

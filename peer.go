@@ -32,15 +32,12 @@ type peerCtx struct {
 	// Keepalive liveness (keepalive.go). srtt is the smoothed round trip of
 	// answered probes, zero before the first; pingNonce and pingSent are the
 	// probe awaiting an answer, pingNonce 0 when none is; missed counts probes
-	// in a row left unanswered. replied is set by the first answer, and only a
-	// peer with it set is ever demoted, so a node that never answers keepalives
-	// keeps its place. demoted keeps the peer out of the eager tree until it
-	// answers again.
+	// in a row left unanswered. demoted keeps the peer out of the eager tree
+	// until it answers.
 	srtt      time.Duration
 	pingNonce uint64
 	pingSent  time.Time
 	missed    int
-	replied   bool
 	demoted   bool
 
 	// Token bucket for BandwidthCap. tokens carries the remaining

@@ -103,9 +103,8 @@ type Profile struct {
 
 	// KeepaliveInterval is how often the swarm Node probes a tree edge.
 	KeepaliveInterval time.Duration
-	// MissedKeepalives is how many probes in a row a peer that has answered
-	// before may leave unanswered before the Node demotes it from the eager
-	// tree.
+	// MissedKeepalives is how many probes in a row a peer may leave
+	// unanswered before the Node demotes it from the eager tree.
 	MissedKeepalives int
 	// RTTCeiling is the smoothed round trip above which the Node seeds a peer
 	// into the eager tree only after every peer within it; zero places none

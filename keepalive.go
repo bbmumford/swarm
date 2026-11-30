@@ -33,10 +33,10 @@ func (pt *peerTable) keepaliveTargets() []NodeID {
 
 // probe decides id's keepalive at now. While the last probe is younger than
 // interval it returns 0. Otherwise it counts a last probe still unanswered as
-// a miss, demotes a peer that has answered before once its misses in a row
-// reach limit (demoted reports that this call did), and returns the nonce of
-// a new probe. A now before the last probe, which a clock stepped back gives,
-// restarts the interval from now and counts nothing.
+// a miss, demotes the peer once its misses in a row reach limit, whether or
+// not it has ever answered (demoted reports that this call did), and returns
+// the nonce of a new probe. A now before the last probe, which a clock
+// stepped back gives, restarts the interval from now and counts nothing.
 func (pt *peerTable) probe(id NodeID, now time.Time, interval time.Duration, limit int) (nonce uint64, demoted bool) {
 	pt.mu.RLock()
 	p, ok := pt.ctxBy[id]
@@ -55,7 +55,7 @@ func (pt *peerTable) probe(id NodeID, now time.Time, interval time.Duration, lim
 	}
 	if p.pingNonce != 0 {
 		p.missed++
-		if p.replied && !p.demoted && p.missed >= limit {
+		if !p.demoted && p.missed >= limit {
 			p.demoted, p.isTreeEdge, demoted = true, false, true
 		}
 	}
@@ -66,9 +66,8 @@ func (pt *peerTable) probe(id NodeID, now time.Time, interval time.Duration, lim
 
 // answered takes id's answer carrying nonce at now. A nonce that is not the
 // probe awaiting an answer changes nothing and returns ok false. The awaited
-// answer clears the misses, smooths its round trip into the RTT, marks the
-// peer as one that answers, and returns a demoted peer to the candidates
-// (restored reports that it did).
+// answer clears the misses, smooths its round trip into the RTT, and returns
+// a demoted peer to the candidates (restored reports that it did).
 func (pt *peerTable) answered(id NodeID, nonce uint64, now time.Time) (ok, restored bool, srtt time.Duration) {
 	pt.mu.RLock()
 	p, found := pt.ctxBy[id]
@@ -89,7 +88,7 @@ func (pt *peerTable) answered(id NodeID, nonce uint64, now time.Time) (ok, resto
 		}
 	}
 	restored = p.demoted
-	p.pingNonce, p.missed, p.replied, p.demoted = 0, 0, true, false
+	p.pingNonce, p.missed, p.demoted = 0, 0, false
 	return true, restored, p.srtt
 }
 
