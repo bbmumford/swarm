@@ -7,6 +7,8 @@ import (
 	"context"
 	"crypto/ed25519"
 	"time"
+
+	"github.com/bbmumford/swarm/netpolicy"
 )
 
 // NodeID is an opaque per-peer identifier (Ed25519 public key hex-encoded).
@@ -253,6 +255,22 @@ type Config struct {
 	// the store's lock, so it must be quick and must not call back into the
 	// node. Observer attestations keep their own rule.
 	TopicMerge func(Topic) MergeFunc
+
+	// NetworkPolicy gives each peer's keepalive interval, missed-keepalive
+	// limit and RTT ceiling. The node probes every tree edge at that interval,
+	// demotes from the eager tree a peer that has answered a probe before
+	// and then misses the limit in a row, and seeds peers whose smoothed RTT
+	// is above the ceiling into the tree after the rest. Nil gives an engine
+	// over netpolicy.GradedTable that has had no reading, so its fallback
+	// profile applies. The application keeps its own engine to feed it link,
+	// RTT, loss and battery readings and to set per-peer overrides.
+	NetworkPolicy *netpolicy.Engine
+
+	// OnPeerLiveness, when non-nil, is told when a peer is demoted for missed
+	// keepalives (demoted true) and when a demoted peer answers again
+	// (demoted false), with its smoothed RTT. It runs on the tick or receive
+	// path, so it must be quick and must not call back into the node.
+	OnPeerLiveness func(peer NodeID, demoted bool, srtt time.Duration)
 }
 
 // Defaults for the observer-tombstone (N-of-M witness) gate.

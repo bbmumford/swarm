@@ -9,6 +9,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/bbmumford/swarm/netpolicy"
 )
 
 // nodeImpl is the concrete swarm.Node implementation.
@@ -84,6 +86,13 @@ func New(cfg Config) (Node, error) {
 	if cfg.TreeDegree <= 0 {
 		cfg.TreeDegree = 4
 	}
+	if cfg.NetworkPolicy == nil {
+		policy, err := netpolicy.New(netpolicy.GradedTable(), cfg.NowFn)
+		if err != nil {
+			return nil, err
+		}
+		cfg.NetworkPolicy = policy
+	}
 
 	n := &nodeImpl{
 		cfg:       cfg,
@@ -126,6 +135,7 @@ func Wire(n Node, t Transport) error {
 	impl.plum = newPlumtrees(impl.id, impl.store, impl.peers, t, impl.hlc, impl.cfg.TreeDegree, impl.cfg.NowFn, impl.cfg.GraftDelay)
 	impl.plum.SetInboundGate(impl.gate)
 	impl.plum.SetMaxPendingIHaves(impl.cfg.MaxPendingIHaves)
+	impl.plum.SetLiveness(impl.cfg.NetworkPolicy, impl.cfg.OnPeerLiveness)
 	impl.merkle = newMerkle(impl.store, impl.peers, t, impl.cfg.NowFn, impl.cfg.MerkleProbeInterval)
 	impl.merkle.SetInboundGate(impl.gate)
 	impl.plum.SetMerkle(impl.merkle)

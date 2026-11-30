@@ -5,6 +5,7 @@ package swarm
 
 import (
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -28,6 +29,20 @@ type peerCtx struct {
 	// Tree-edge state (Plumtrees)
 	isTreeEdge bool // true if we eagerly push to this peer
 
+	// Keepalive liveness (keepalive.go). srtt is the smoothed round trip of
+	// answered probes, zero before the first; pingNonce and pingSent are the
+	// probe awaiting an answer, pingNonce 0 when none is; missed counts probes
+	// in a row left unanswered. replied is set by the first answer, and only a
+	// peer with it set is ever demoted, so a node that never answers keepalives
+	// keeps its place. demoted keeps the peer out of the eager tree until it
+	// answers again.
+	srtt      time.Duration
+	pingNonce uint64
+	pingSent  time.Time
+	missed    int
+	replied   bool
+	demoted   bool
+
 	// Token bucket for BandwidthCap. tokens carries the remaining
 	// bytes-per-second budget; lastRefill is the time of the last
 	// refill. When BandwidthCap is 0 the bucket is bypassed.
@@ -48,6 +63,10 @@ type peerTable struct {
 	mu       sync.RWMutex
 	ctxBy    map[NodeID]*peerCtx
 	configFn func(NodeID) PerPeerConfig
+
+	// nonces numbers keepalive probes from 1, so an answer names exactly one
+	// probe and 0 stays the nonce that asks for no answer.
+	nonces atomic.Uint64
 }
 
 func newPeerTable(configFn func(NodeID) PerPeerConfig) *peerTable {
@@ -117,6 +136,22 @@ func (pt *peerTable) NonTreeEdges() []NodeID {
 	for id, p := range pt.ctxBy {
 		p.mu.RLock()
 		if !p.isTreeEdge {
+			out = append(out, id)
+		}
+		p.mu.RUnlock()
+	}
+	return out
+}
+
+// candidates returns the non-tree peers bestTreeEdges may promote: every one
+// not demoted for missed keepalives.
+func (pt *peerTable) candidates() []NodeID {
+	pt.mu.RLock()
+	defer pt.mu.RUnlock()
+	out := make([]NodeID, 0)
+	for id, p := range pt.ctxBy {
+		p.mu.RLock()
+		if !p.isTreeEdge && !p.demoted {
 			out = append(out, id)
 		}
 		p.mu.RUnlock()

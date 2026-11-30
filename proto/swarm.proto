@@ -77,7 +77,7 @@ message Frame {
     Prune                prune = 4;          // tree-edge demotion
     MerkleProbe          merkle = 5;         // anti-entropy probe
     MerkleRange          merkleRange = 6;    // anti-entropy range reconciliation
-    Keepalive            keepalive = 7;      // empty payload, keeps tree edge alive
+    Keepalive            keepalive = 7;      // tree-edge liveness and round-trip probe
     ContentFetchRequest  fetchReq = 8;       // point-to-point content pull
     ContentFetchResponse fetchResp = 9;      // point-to-point content reply
     IBLTSketch           ibltSketch = 10;    // set-difference sketch of a topic, answering a probe that asked for one
@@ -196,5 +196,10 @@ message MerkleRange {
   bool           truncated = 3; // when truncated, caller should split the range
 }
 
-// Keepalive carries nothing — just maintains tree-edge liveness.
-message Keepalive {}
+// Keepalive measures a tree edge's liveness and round trip. A node sends a
+// nonzero nonce with reply unset; the peer answers with the same nonce and
+// reply set. A Keepalive whose nonce is 0 asks for no answer.
+message Keepalive {
+  uint64 nonce = 1;
+  bool   reply = 2;
+}

@@ -379,7 +379,7 @@ type Frame_MerkleRange struct {
 }
 
 type Frame_Keepalive struct {
-	Keepalive *Keepalive `protobuf:"bytes,7,opt,name=keepalive,proto3,oneof"` // empty payload, keeps tree edge alive
+	Keepalive *Keepalive `protobuf:"bytes,7,opt,name=keepalive,proto3,oneof"` // tree-edge liveness and round-trip probe
 }
 
 type Frame_FetchReq struct {
@@ -1138,9 +1138,13 @@ func (x *MerkleRange) GetTruncated() bool {
 	return false
 }
 
-// Keepalive carries nothing — just maintains tree-edge liveness.
+// Keepalive measures a tree edge's liveness and round trip. A node sends a
+// nonzero nonce with reply unset; the peer answers with the same nonce and
+// reply set. A Keepalive whose nonce is 0 asks for no answer.
 type Keepalive struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	Nonce         uint64                 `protobuf:"varint,1,opt,name=nonce,proto3" json:"nonce,omitempty"`
+	Reply         bool                   `protobuf:"varint,2,opt,name=reply,proto3" json:"reply,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1173,6 +1177,20 @@ func (x *Keepalive) ProtoReflect() protoreflect.Message {
 // Deprecated: Use Keepalive.ProtoReflect.Descriptor instead.
 func (*Keepalive) Descriptor() ([]byte, []int) {
 	return file_swarm_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *Keepalive) GetNonce() uint64 {
+	if x != nil {
+		return x.Nonce
+	}
+	return 0
+}
+
+func (x *Keepalive) GetReply() bool {
+	if x != nil {
+		return x.Reply
+	}
+	return false
 }
 
 var File_swarm_proto protoreflect.FileDescriptor
@@ -1259,8 +1277,10 @@ const file_swarm_proto_rawDesc = "" +
 	"\vMerkleRange\x12\x14\n" +
 	"\x05topic\x18\x01 \x01(\tR\x05topic\x12*\n" +
 	"\arecords\x18\x02 \x03(\v2\x10.swarm.v1.RecordR\arecords\x12\x1c\n" +
-	"\ttruncated\x18\x03 \x01(\bR\ttruncated\"\v\n" +
-	"\tKeepaliveB%Z#github.com/bbmumford/swarm/proto/pbb\x06proto3"
+	"\ttruncated\x18\x03 \x01(\bR\ttruncated\"7\n" +
+	"\tKeepalive\x12\x14\n" +
+	"\x05nonce\x18\x01 \x01(\x04R\x05nonce\x12\x14\n" +
+	"\x05reply\x18\x02 \x01(\bR\x05replyB%Z#github.com/bbmumford/swarm/proto/pbb\x06proto3"
 
 var (
 	file_swarm_proto_rawDescOnce sync.Once

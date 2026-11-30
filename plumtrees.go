@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/bbmumford/swarm/netpolicy"
 	pb "github.com/bbmumford/swarm/proto/pb"
 )
 
@@ -61,6 +62,13 @@ type plumtreesEngine struct {
 	// internals on the public Transport interface.
 	onFetchReq  func(from NodeID, req *pb.ContentFetchRequest)
 	onFetchResp func(from NodeID, resp *pb.ContentFetchResponse)
+
+	// policy gives each peer's keepalive interval, missed-keepalive limit
+	// and RTT ceiling; onLiveness hears each demotion and return. Both are
+	// set by SetLiveness (keepalive.go); with no policy the engine sends no
+	// keepalives and seeds the tree without regard to RTT.
+	policy     *netpolicy.Engine
+	onLiveness func(NodeID, bool, time.Duration)
 }
 
 type ihaveKey struct {
@@ -129,12 +137,17 @@ func (e *plumtreesEngine) SetMaxPendingIHaves(n int) {
 func (e *plumtreesEngine) maxTreeEdges() int { return e.treeDeg * 4 }
 
 // promoteTreeEdgeBounded promotes from to a tree edge unless the bound is
-// reached (already-edge peers always stay).
+// reached (already-edge peers always stay). A peer demoted for missed
+// keepalives stays out: only its answer to a keepalive returns it, so a graft
+// cannot put a silent peer straight back into eager push.
 func (e *plumtreesEngine) promoteTreeEdgeBounded(from NodeID) {
 	for _, edge := range e.peers.TreeEdges() {
 		if edge == from {
 			return
 		}
+	}
+	if _, demoted := e.peers.liveness(from); demoted {
+		return
 	}
 	if len(e.peers.TreeEdges()) >= e.maxTreeEdges() {
 		return
@@ -212,7 +225,7 @@ func (e *plumtreesEngine) ReceiveFrame(from NodeID, raw []byte) error {
 		}
 		return nil
 	case *pb.Frame_Keepalive:
-		return nil
+		return e.handleKeepalive(from, k.Keepalive)
 	case *pb.Frame_FetchReq:
 		if e.onFetchReq != nil {
 			e.onFetchReq(from, k.FetchReq)
@@ -434,16 +447,19 @@ func (e *plumtreesEngine) handlePrune(from NodeID, p *pb.Prune) error {
 	return nil
 }
 
-// Tick is called periodically by the Node to drive lazy-push timeouts: it
-// grafts each record an IHave announced that eager push has not delivered
-// within the grace period.
+// Tick is called periodically by the Node to drive lazy-push timeouts and
+// tree-edge liveness: it grafts each record an IHave announced that eager push
+// has not delivered within the grace period, and sends each keepalive whose
+// interval has passed (keepaliveTick).
 //
 // Tick continues firing while the engine is paused — graft processing is
-// considered correctness-critical (without it, lazy-only paths never heal).
-// Merkle anti-entropy probes are suppressed during pause via the merkleEngine
+// considered correctness-critical (without it, lazy-only paths never heal),
+// and a keepalive is what keeps a silent peer out of eager push. Merkle
+// anti-entropy probes are suppressed during pause via the merkleEngine
 // directly.
 func (e *plumtreesEngine) Tick(now time.Time) {
 	e.processGrafts(now)
+	e.keepaliveTick(now)
 }
 
 // processGrafts checks for IHaves whose grace period has elapsed and
@@ -562,20 +578,26 @@ func (e *plumtreesEngine) SetPaused(paused bool) {
 
 // bestTreeEdges returns the set of peers we eagerly push to. If the
 // current tree-edge set is below treeTarget, we promote additional non-tree
-// peers up to it. Promotion order honors PerPeerConfig.PriorityClass
+// peers up to it, never one demoted for missed keepalives. A peer whose
+// smoothed RTT is above its profile's RTT ceiling is promoted only after
+// every peer within it; then the order honors PerPeerConfig.PriorityClass
 // (descending), so high-priority peers (anchors, edge services) become tree
 // edges before low-priority peers; within a class it follows hypercubeRank,
 // cube neighbours first, with NodeID as a deterministic tiebreaker.
 func (e *plumtreesEngine) bestTreeEdges() []NodeID {
 	cur := e.peers.TreeEdges()
-	all := e.peers.NonTreeEdges()
+	all := e.peers.candidates()
 	target := e.treeTarget(len(cur) + len(all))
 	if len(cur) >= target {
 		return cur
 	}
 
+	slow := e.overCeiling(all)
 	rank := hypercubeRank(e.localID, append(append([]NodeID(nil), cur...), all...))
 	sort.Slice(all, func(i, j int) bool {
+		if si, sj := slow[all[i]], slow[all[j]]; si != sj {
+			return sj
+		}
 		pi := e.peers.Snapshot(all[i]).PriorityClass
 		pj := e.peers.Snapshot(all[j]).PriorityClass
 		if pi != pj {

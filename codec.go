@@ -114,3 +114,13 @@ func framePrune(topic Topic) *pb.Frame {
 		},
 	}
 }
+
+// frameKeepalive is a tree-edge probe carrying nonce, or with reply set the
+// answer to the probe that carried it.
+func frameKeepalive(nonce uint64, reply bool) *pb.Frame {
+	return &pb.Frame{
+		Kind: &pb.Frame_Keepalive{
+			Keepalive: &pb.Keepalive{Nonce: nonce, Reply: reply},
+		},
+	}
+}
