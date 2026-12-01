@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.4.0](https://github.com/bbmumford/swarm/compare/v0.3.0...v0.4.0) (2026-12-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* a peer that has never answered a keepalive is demoted after MissedKeepalives unanswered probes, so a node whose swarm does not answer keepalives is served by lazy push only.
+
+### Bug Fixes
+
+* a peer that never answers a keepalive is demoted from the eager tree once it misses the limit ([c5d158a](https://github.com/bbmumford/swarm/commit/c5d158ab7054516e4e865a0f6cbaaff8c2b4218b))
+
 ## [0.3.0](https://github.com/bbmumford/swarm/compare/v0.2.0...v0.3.0) (2026-11-30)
 
 
