@@ -95,16 +95,24 @@ write it. `HLC` is the hybrid logical clock the records use, and
 topics the device agents use (`AgentPolicyTopic`, `AgentHealthTopic` and the
 rest, each scoped by partition).
 
+`WireVersions` returns the `swarm.frames` entry at `FramesVersion`, required, for
+the wire version offer of every aether session a transport carries swarm frames
+over, so a peer whose frames differ is refused at the handshake with
+`aether.ErrWireVersionMismatch` naming `swarm.frames` before a stream opens.
+`FramesVersion` changes with every change to `pb.Frame` or to what a node does
+with any of its kinds.
+
 | package | what it holds |
 |---|---|
-| `swarm` | `Node`, `New`, `Wire`, `Config`, `Record`, `Topic`, `Transport`, `HLC`, `ContentTopic` |
+| `swarm` | `Node`, `New`, `Wire`, `Config`, `Record`, `Topic`, `Transport`, `HLC`, `ContentTopic`, `WireVersions` |
 | `swarm/proto/pb` | the protobuf messages generated from `proto/*.proto`: peer records, content adverts and fetches, and the device agents' topic payloads |
 | `swarm/sim` | a deterministic network simulator that drives nodes on virtual time (`Config.NowFn`, `DisableBackgroundTicker`, `Node.Tick`), used by the tests |
 | `swarm/swarmtest` | `AcceptAll` and `AcceptAllObservers`, the trust gates for tests that trust every proved node |
 
 ## Dependencies
 
-- `github.com/ORBTR/aether`: `NewNodeID`, the NodeID every record binds to.
+- `github.com/ORBTR/aether`: `NewNodeID`, the NodeID every record binds to, and
+  `WireVersions`, the type of the `swarm.frames` entry.
 - `google.golang.org/protobuf`, for `proto/pb`.
 
 ## Used by
