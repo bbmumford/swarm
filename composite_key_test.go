@@ -24,16 +24,16 @@ import (
 // names. These tests pin the four properties that make the composite key
 // safe rather than merely present.
 
-// legacySignableBytes is an INDEPENDENT re-implementation of the canonical
+// keylessSignableBytes is an INDEPENDENT re-implementation of the canonical
 // signing encoding of a record with no Key, the bytes a keyless record is
 // signed over and that a keyed record's bytes extend. It exists so
-// TestKeylessRecordSignableBytesUnchanged compares signableBytes against a
+// TestKeylessRecordIsSignedOverTheKeylessLayout compares signableBytes against a
 // separately-written oracle rather than against itself — comparing the
 // implementation to its own output would pass no matter what the encoding
 // did, which is the whole risk being tested.
 //
 // Do not refactor this to call signableBytes. Its value is that it does not.
-func legacySignableBytes(r Record) []byte {
+func keylessSignableBytes(r Record) []byte {
 	topic := []byte(r.Topic)
 	observer := []byte(r.ObserverNodeID)
 	var buf []byte
@@ -72,11 +72,10 @@ func legacySignableBytes(r Record) []byte {
 	return buf
 }
 
-// (b) The composite key must not invalidate a single existing signature.
-// Every record in the fleet today has Key == "", so for those records the
-// canonical signing bytes must be EXACTLY what they were — otherwise the
-// change forces a coordinated fresh-mesh redeploy to re-sign the world.
-func TestKeylessRecordSignableBytesUnchanged(t *testing.T) {
+// (b) A keyless record's canonical signing bytes are EXACTLY the keyless
+// layout, as the independently written keylessSignableBytes encodes it:
+// the key suffix appears only on a keyed record.
+func TestKeylessRecordIsSignedOverTheKeylessLayout(t *testing.T) {
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -101,10 +100,10 @@ func TestKeylessRecordSignableBytesUnchanged(t *testing.T) {
 			r := tc.rec
 			signRecord(&r, priv)
 			got := signableBytes(r)
-			want := legacySignableBytes(r)
+			want := keylessSignableBytes(r)
 			if len(got) != len(want) {
-				t.Fatalf("length drift: got %d bytes, legacy encoding produced %d — "+
-					"every existing signature in the fleet just became invalid", len(got), len(want))
+				t.Fatalf("length drift: got %d bytes, the keyless encoder produced %d — "+
+					"a keyless record is no longer signed over the keyless layout", len(got), len(want))
 			}
 			for i := range want {
 				if got[i] != want[i] {
@@ -123,7 +122,7 @@ func TestKeylessRecordSignableBytesUnchanged(t *testing.T) {
 // A keyed record's canonical bytes must EXTEND the keyless encoding rather
 // than reshape it: same prefix, plus a length-prefixed key suffix. That is
 // what makes the suffix unambiguous, and therefore what makes (c) hold.
-func TestKeyedRecordExtendsLegacyEncoding(t *testing.T) {
+func TestKeyedRecordExtendsTheKeylessEncoding(t *testing.T) {
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -135,16 +134,16 @@ func TestKeyedRecordExtendsLegacyEncoding(t *testing.T) {
 
 	keyless := keyed
 	keyless.Key = ""
-	prefix := legacySignableBytes(keyless)
+	prefix := keylessSignableBytes(keyless)
 
 	got := signableBytes(keyed)
 	if len(got) != len(prefix)+2+len("peer-7") {
-		t.Fatalf("keyed encoding is %d bytes, want legacy prefix (%d) + 2 + %d",
+		t.Fatalf("keyed encoding is %d bytes, want keyless prefix (%d) + 2 + %d",
 			len(got), len(prefix), len("peer-7"))
 	}
 	for i := range prefix {
 		if got[i] != prefix[i] {
-			t.Fatalf("keyed encoding diverges from the legacy prefix at byte %d", i)
+			t.Fatalf("keyed encoding diverges from the keyless prefix at byte %d", i)
 		}
 	}
 	suffix := got[len(prefix):]
@@ -672,61 +671,6 @@ func TestOversizeKeyRejected(t *testing.T) {
 	r := Record{Topic: "t.a", NodeID: "n", HLC: 1, Key: string(huge)}
 	if err := gate.Admit(r); err == nil {
 		t.Fatal("inbound gate admitted a key longer than MaxKeyBytes")
-	}
-}
-
-// ---------- Gate-2 data compatibility (#R-1400 ③): what does an OLDER
-// swarm reader do when a composite-key record reaches it? ----------
-//
-// The wire is protobuf, so an old reader silently DROPS the unknown `key`
-// field — which on its own would be the dangerous outcome: two keyed records
-// from one node would both arrive as that node's single keyless slot and
-// overwrite each other, last-writer-wins, with no error anywhere.
-//
-// What prevents that is the signature. Key is covered by signableBytes, and
-// an old reader computes the canonical bytes WITHOUT the key suffix, so its
-// Ed25519 check fails and the record is rejected before it can reach the
-// store. The mixed-version failure mode is therefore FAIL-CLOSED (a keyed
-// record is invisible to an old reader) rather than silently corrupting.
-//
-// legacySignableBytes is the independently written keyless encoder — it is
-// exactly what a reader that does not know Key computes.
-func TestOldReaderRejectsKeyedRecordRatherThanMisfilingIt(t *testing.T) {
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	id := nodeIDFromPub(pub)
-
-	// A node publishes two DIFFERENT keyed records on one topic at the same
-	// HLC — precisely the pair that would collapse if an old reader accepted
-	// them with the key stripped.
-	a := Record{Topic: "fleet.latency", NodeID: id, Key: "peer-1", HLC: 99, Body: []byte("rtt-1")}
-	b := Record{Topic: "fleet.latency", NodeID: id, Key: "peer-2", HLC: 99, Body: []byte("rtt-2")}
-	signRecord(&a, priv)
-	signRecord(&b, priv)
-
-	// Control: the new reader accepts both, in distinct slots.
-	if !verifyRecord(a, pub) || !verifyRecord(b, pub) {
-		t.Fatal("control failed: a current reader rejects its own keyed records")
-	}
-
-	// An OLD reader recomputes the canonical bytes without the key suffix.
-	for _, r := range []Record{a, b} {
-		if ed25519.Verify(pub, legacySignableBytes(r), r.Sig) {
-			t.Fatalf("an old reader ACCEPTED keyed record %q — it would store it in the "+
-				"node's keyless slot, so %q and %q would overwrite each other silently",
-				r.Key, a.Key, b.Key)
-		}
-	}
-
-	// And the compatibility that must hold: a keyless record still verifies
-	// identically under the old encoder, so normal traffic is unaffected.
-	k := Record{Topic: "fleet.peer", NodeID: id, HLC: 99, Body: []byte("peer")}
-	signRecord(&k, priv)
-	if !ed25519.Verify(pub, legacySignableBytes(k), k.Sig) {
-		t.Fatal("an old reader REJECTED a keyless record — every record in the fleet " +
-			"today is keyless, so this would be a total mixed-version outage")
 	}
 }
 

@@ -425,9 +425,8 @@ func (e *plumtreesEngine) handleGraft(from NodeID, g *pb.Graft) error {
 	// but it silently breaks lazy-push repair for every keyed record: the
 	// requester never receives the slot it grafted for, re-announces, and
 	// grafts again. Convergence then depends entirely on eager push and
-	// Merkle anti-entropy, with no error anywhere. An old peer's GRAFT
-	// carries no key, decodes as "", and correctly asks for the classical
-	// slot — so this stays wire-compatible in both directions.
+	// Merkle anti-entropy, with no error anywhere. A GRAFT for a keyless
+	// record carries no key, decodes as "", and asks for the keyless slot.
 	r, ok := e.store.getRawKeyed(topic, nodeID, g.Key)
 	if !ok || len(r.Sig) == 0 {
 		// Nothing stored, or a consumer-local synthesised tombstone —

@@ -25,8 +25,8 @@ import (
 // PubKey claim (which would otherwise let a publisher impersonate any
 // peer by swapping the pubkey on a record they intercepted).
 //
-// ObserverNodeID + ObservedAtUnixMs are appended after the legacy payload
-// so an owner-signed record (ObserverNodeID="", ObservedAtUnixMs=0)
+// ObserverNodeID + ObservedAtUnixMs follow the pub_key so an owner-signed
+// record (ObserverNodeID="", ObservedAtUnixMs=0)
 // produces a signature payload whose suffix is two zero bytes (empty
 // observer_node_id_len) plus 8 zero bytes (observed_at_ms=0) — the
 // canonical bytes uniquely encode whether the record is owner-authored
@@ -36,19 +36,14 @@ import (
 // always written by the signer).
 //
 // Key is appended LAST and CONDITIONALLY — the two-byte length prefix and
-// the key bytes are emitted only when Key != "". This is deliberate and is
-// the opposite of the observer-field choice above: appending it
-// unconditionally would add two zero bytes to every record and invalidate
-// every signature in the fleet, forcing a coordinated fresh-mesh redeploy.
-// Emitting nothing for Key == "" makes the canonical bytes of every
-// pre-composite-key record BYTE-IDENTICAL to what they were, so no signed
-// record ever stops verifying.
+// the key bytes are emitted only when Key != "", so a keyless record's
+// canonical bytes are the keyless layout alone.
 //
-// The conditional suffix is still unambiguous, which is what makes it safe:
+// The conditional suffix is unambiguous, which is what makes it safe:
 // topic and body are length-prefixed and node_id / pub_key are fixed-length,
-// so the legacy layout has a determined end. A keyed record's bytes are a
-// legacy prefix plus extra trailing bytes and therefore cannot collide with
-// any legacy record's bytes. Both substitutions are caught because the
+// so the keyless layout has a determined end. A keyed record's bytes are a
+// keyless prefix plus extra trailing bytes and therefore cannot collide with
+// any keyless record's bytes. Both substitutions are caught because the
 // verifier recomputes this encoding from the record it actually received:
 // re-labelling a keyless record with a key appends a suffix the signer never
 // signed, and stripping a key removes one the signer did — either way Sig
