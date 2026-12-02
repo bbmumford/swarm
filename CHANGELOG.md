@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/bbmumford/swarm/compare/v0.4.0...v0.5.0) (2026-12-02)
+
+
+### Features
+
+* swarm's frame protocol has its own wire version entry, swarm.frames, for the sessions that carry its frames ([482e1c0](https://github.com/bbmumford/swarm/commit/482e1c06266da95deb1e0d5d3324d402a2e502a2))
+
 ## [0.4.0](https://github.com/bbmumford/swarm/compare/v0.3.0...v0.4.0) (2026-12-01)
 
 
