@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.6.0](https://github.com/bbmumford/swarm/compare/v0.5.0...v0.6.0) (2026-12-03)
+
+
+### ⚠ BREAKING CHANGES
+
+* the frame protocol gains the request and response frame kinds, so swarm.frames is version 2 and a node refuses a session with a node at version 1.
+
+### Features
+
+* swarm serves the gossip frame family and network coordinates, and its topics answer signed requests ([084beee](https://github.com/bbmumford/swarm/commit/084beee787400fed7b20940bb235a930cefc5d5f))
+
 ## [0.5.0](https://github.com/bbmumford/swarm/compare/v0.4.0...v0.5.0) (2026-12-02)
 
 
