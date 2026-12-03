@@ -8,7 +8,8 @@ import "github.com/ORBTR/aether"
 // WireVersionFrames names swarm's frame protocol in an aether session's wire
 // version offer: the pb.Frame envelope and every kind it carries (eager push,
 // IHAVE, GRAFT, PRUNE, merkle probes and ranges, keepalives, content fetches
-// and the IBLT exchange), with what each kind means to the node that reads it.
+// the IBLT exchange, and topic requests and their answers), with what each
+// kind means to the node that reads it.
 const WireVersionFrames = "swarm.frames"
 
 // FramesVersion is the swarm.frames version this build speaks. It changes with
@@ -16,7 +17,7 @@ const WireVersionFrames = "swarm.frames"
 // because pb.Frame carries no version of its own: a node that reads a frame
 // kind it does not know, or reads a known kind another way, drops it without
 // an answer, and only the handshake's refusal tells the two nodes apart.
-const FramesVersion uint16 = 1
+const FramesVersion uint16 = 2
 
 // WireVersions returns the entry swarm adds to the wire version offer of every
 // session a Transport carries frames over: swarm.frames at FramesVersion,

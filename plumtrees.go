@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/bbmumford/swarm/gossip"
 	"github.com/bbmumford/swarm/netpolicy"
 	pb "github.com/bbmumford/swarm/proto/pb"
 )
@@ -62,6 +63,10 @@ type plumtreesEngine struct {
 	// internals on the public Transport interface.
 	onFetchReq  func(from NodeID, req *pb.ContentFetchRequest)
 	onFetchResp func(from NodeID, resp *pb.ContentFetchResponse)
+
+	// onRequest and onResponse take request-response frames (request.go).
+	onRequest  func(from NodeID, req *pb.TopicRequest)
+	onResponse func(from NodeID, resp *pb.TopicResponse)
 
 	// policy gives each peer's keepalive interval, missed-keepalive limit
 	// and RTT ceiling; onLiveness hears each demotion and return. Both are
@@ -234,6 +239,16 @@ func (e *plumtreesEngine) ReceiveFrame(from NodeID, raw []byte) error {
 	case *pb.Frame_FetchResp:
 		if e.onFetchResp != nil {
 			e.onFetchResp(from, k.FetchResp)
+		}
+		return nil
+	case *pb.Frame_Request:
+		if e.onRequest != nil {
+			e.onRequest(from, k.Request)
+		}
+		return nil
+	case *pb.Frame_Response:
+		if e.onResponse != nil {
+			e.onResponse(from, k.Response)
 		}
 		return nil
 	default:
@@ -623,7 +638,7 @@ func (e *plumtreesEngine) bestTreeEdges() []NodeID {
 // inbound promotion keeps too.
 func (e *plumtreesEngine) treeTarget(peers int) int {
 	t := e.treeDeg
-	if d := hypercubeDims(peers + 1); d > t {
+	if d := gossip.Dims(peers + 1); d > t {
 		t = d
 	}
 	if m := e.maxTreeEdges(); t > m {

@@ -209,6 +209,8 @@ type Frame struct {
 	//	*Frame_FetchResp
 	//	*Frame_IbltSketch
 	//	*Frame_IbltWant
+	//	*Frame_Request
+	//	*Frame_Response
 	Kind          isFrame_Kind `protobuf_oneof:"kind"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -350,6 +352,24 @@ func (x *Frame) GetIbltWant() *IBLTWant {
 	return nil
 }
 
+func (x *Frame) GetRequest() *TopicRequest {
+	if x != nil {
+		if x, ok := x.Kind.(*Frame_Request); ok {
+			return x.Request
+		}
+	}
+	return nil
+}
+
+func (x *Frame) GetResponse() *TopicResponse {
+	if x != nil {
+		if x, ok := x.Kind.(*Frame_Response); ok {
+			return x.Response
+		}
+	}
+	return nil
+}
+
 type isFrame_Kind interface {
 	isFrame_Kind()
 }
@@ -398,6 +418,14 @@ type Frame_IbltWant struct {
 	IbltWant *IBLTWant `protobuf:"bytes,11,opt,name=ibltWant,proto3,oneof"` // the record versions a sketch showed only its sender holds
 }
 
+type Frame_Request struct {
+	Request *TopicRequest `protobuf:"bytes,12,opt,name=request,proto3,oneof"` // a signed request to one node or along the eager tree
+}
+
+type Frame_Response struct {
+	Response *TopicResponse `protobuf:"bytes,13,opt,name=response,proto3,oneof"` // a signed answer, back to the requester
+}
+
 func (*Frame_Eager) isFrame_Kind() {}
 
 func (*Frame_Ihave) isFrame_Kind() {}
@@ -419,6 +447,10 @@ func (*Frame_FetchResp) isFrame_Kind() {}
 func (*Frame_IbltSketch) isFrame_Kind() {}
 
 func (*Frame_IbltWant) isFrame_Kind() {}
+
+func (*Frame_Request) isFrame_Kind() {}
+
+func (*Frame_Response) isFrame_Kind() {}
 
 // ContentFetchRequest is a point-to-point pull of content addressed by
 // SHA256 hash. The receiver looks up its local ContentProvider and
@@ -1193,6 +1225,155 @@ func (x *Keepalive) GetReply() bool {
 	return false
 }
 
+// TopicRequest asks for answers on a topic. record is the request: its topic,
+// the requester's nodeId, an hlc that names the request among the requester's,
+// the body, and a signature over the record's canonical bytes followed by
+// "SREQ", the addressee and the deadline (swarm/request.go), so neither can be
+// changed in transit and the request cannot be replayed as a stored record.
+type TopicRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Record         *Record                `protobuf:"bytes,1,opt,name=record,proto3" json:"record,omitempty"`
+	To             []byte                 `protobuf:"bytes,2,opt,name=to,proto3" json:"to,omitempty"`                          // the one node asked; empty asks every node the request reaches on the eager tree
+	DeadlineUnixMs int64                  `protobuf:"varint,3,opt,name=deadlineUnixMs,proto3" json:"deadlineUnixMs,omitempty"` // the requester's deadline; a node drops the request once it has passed
+	Ttl            uint32                 `protobuf:"varint,4,opt,name=ttl,proto3" json:"ttl,omitempty"`                       // eager-tree hops left
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *TopicRequest) Reset() {
+	*x = TopicRequest{}
+	mi := &file_swarm_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TopicRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TopicRequest) ProtoMessage() {}
+
+func (x *TopicRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_swarm_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TopicRequest.ProtoReflect.Descriptor instead.
+func (*TopicRequest) Descriptor() ([]byte, []int) {
+	return file_swarm_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *TopicRequest) GetRecord() *Record {
+	if x != nil {
+		return x.Record
+	}
+	return nil
+}
+
+func (x *TopicRequest) GetTo() []byte {
+	if x != nil {
+		return x.To
+	}
+	return nil
+}
+
+func (x *TopicRequest) GetDeadlineUnixMs() int64 {
+	if x != nil {
+		return x.DeadlineUnixMs
+	}
+	return 0
+}
+
+func (x *TopicRequest) GetTtl() uint32 {
+	if x != nil {
+		return x.Ttl
+	}
+	return 0
+}
+
+// TopicResponse answers a TopicRequest. It goes to the requester directly when
+// the responder holds a session with it, and otherwise back along the path the
+// request took, each hop verifying it before relaying it towards the neighbour
+// the request came from, because a frame sent to a node with no session is
+// dropped.
+// record carries the topic, the responder's nodeId and hlc and the answer
+// body, signed with "SRSP", the requester, the request's hlc and the error
+// appended, so an answer binds to the one request it answers.
+type TopicResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Record        *Record                `protobuf:"bytes,1,opt,name=record,proto3" json:"record,omitempty"`
+	Requester     []byte                 `protobuf:"bytes,2,opt,name=requester,proto3" json:"requester,omitempty"`
+	RequestHlc    uint64                 `protobuf:"varint,3,opt,name=requestHlc,proto3" json:"requestHlc,omitempty"`
+	Error         string                 `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"` // the responder's refusal; empty on success
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TopicResponse) Reset() {
+	*x = TopicResponse{}
+	mi := &file_swarm_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TopicResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TopicResponse) ProtoMessage() {}
+
+func (x *TopicResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_swarm_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TopicResponse.ProtoReflect.Descriptor instead.
+func (*TopicResponse) Descriptor() ([]byte, []int) {
+	return file_swarm_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *TopicResponse) GetRecord() *Record {
+	if x != nil {
+		return x.Record
+	}
+	return nil
+}
+
+func (x *TopicResponse) GetRequester() []byte {
+	if x != nil {
+		return x.Requester
+	}
+	return nil
+}
+
+func (x *TopicResponse) GetRequestHlc() uint64 {
+	if x != nil {
+		return x.RequestHlc
+	}
+	return 0
+}
+
+func (x *TopicResponse) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
 var File_swarm_proto protoreflect.FileDescriptor
 
 const file_swarm_proto_rawDesc = "" +
@@ -1210,7 +1391,7 @@ const file_swarm_proto_rawDesc = "" +
 	"\x10observedAtUnixMs\x18\t \x01(\x03R\x10observedAtUnixMs\x12\x10\n" +
 	"\x03key\x18\n" +
 	" \x01(\tR\x03key\x12\x1c\n" +
-	"\tbroadcast\x18\v \x01(\bR\tbroadcast\"\xbf\x04\n" +
+	"\tbroadcast\x18\v \x01(\bR\tbroadcast\"\xaa\x05\n" +
 	"\x05Frame\x12+\n" +
 	"\x05eager\x18\x01 \x01(\v2\x13.swarm.v1.EagerPushH\x00R\x05eager\x12'\n" +
 	"\x05ihave\x18\x02 \x01(\v2\x0f.swarm.v1.IHaveH\x00R\x05ihave\x12'\n" +
@@ -1225,7 +1406,9 @@ const file_swarm_proto_rawDesc = "" +
 	"ibltSketch\x18\n" +
 	" \x01(\v2\x14.swarm.v1.IBLTSketchH\x00R\n" +
 	"ibltSketch\x120\n" +
-	"\bibltWant\x18\v \x01(\v2\x12.swarm.v1.IBLTWantH\x00R\bibltWantB\x06\n" +
+	"\bibltWant\x18\v \x01(\v2\x12.swarm.v1.IBLTWantH\x00R\bibltWant\x122\n" +
+	"\arequest\x18\f \x01(\v2\x16.swarm.v1.TopicRequestH\x00R\arequest\x125\n" +
+	"\bresponse\x18\r \x01(\v2\x17.swarm.v1.TopicResponseH\x00R\bresponseB\x06\n" +
 	"\x04kind\"G\n" +
 	"\x13ContentFetchRequest\x12\x1c\n" +
 	"\trequestId\x18\x01 \x01(\x04R\trequestId\x12\x12\n" +
@@ -1280,7 +1463,19 @@ const file_swarm_proto_rawDesc = "" +
 	"\ttruncated\x18\x03 \x01(\bR\ttruncated\"7\n" +
 	"\tKeepalive\x12\x14\n" +
 	"\x05nonce\x18\x01 \x01(\x04R\x05nonce\x12\x14\n" +
-	"\x05reply\x18\x02 \x01(\bR\x05replyB%Z#github.com/bbmumford/swarm/proto/pbb\x06proto3"
+	"\x05reply\x18\x02 \x01(\bR\x05reply\"\x82\x01\n" +
+	"\fTopicRequest\x12(\n" +
+	"\x06record\x18\x01 \x01(\v2\x10.swarm.v1.RecordR\x06record\x12\x0e\n" +
+	"\x02to\x18\x02 \x01(\fR\x02to\x12&\n" +
+	"\x0edeadlineUnixMs\x18\x03 \x01(\x03R\x0edeadlineUnixMs\x12\x10\n" +
+	"\x03ttl\x18\x04 \x01(\rR\x03ttl\"\x8d\x01\n" +
+	"\rTopicResponse\x12(\n" +
+	"\x06record\x18\x01 \x01(\v2\x10.swarm.v1.RecordR\x06record\x12\x1c\n" +
+	"\trequester\x18\x02 \x01(\fR\trequester\x12\x1e\n" +
+	"\n" +
+	"requestHlc\x18\x03 \x01(\x04R\n" +
+	"requestHlc\x12\x14\n" +
+	"\x05error\x18\x04 \x01(\tR\x05errorB%Z#github.com/bbmumford/swarm/proto/pbb\x06proto3"
 
 var (
 	file_swarm_proto_rawDescOnce sync.Once
@@ -1294,7 +1489,7 @@ func file_swarm_proto_rawDescGZIP() []byte {
 	return file_swarm_proto_rawDescData
 }
 
-var file_swarm_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_swarm_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_swarm_proto_goTypes = []any{
 	(*Record)(nil),               // 0: swarm.v1.Record
 	(*Frame)(nil),                // 1: swarm.v1.Frame
@@ -1310,6 +1505,8 @@ var file_swarm_proto_goTypes = []any{
 	(*IBLTWant)(nil),             // 11: swarm.v1.IBLTWant
 	(*MerkleRange)(nil),          // 12: swarm.v1.MerkleRange
 	(*Keepalive)(nil),            // 13: swarm.v1.Keepalive
+	(*TopicRequest)(nil),         // 14: swarm.v1.TopicRequest
+	(*TopicResponse)(nil),        // 15: swarm.v1.TopicResponse
 }
 var file_swarm_proto_depIdxs = []int32{
 	4,  // 0: swarm.v1.Frame.eager:type_name -> swarm.v1.EagerPush
@@ -1323,14 +1520,18 @@ var file_swarm_proto_depIdxs = []int32{
 	3,  // 8: swarm.v1.Frame.fetchResp:type_name -> swarm.v1.ContentFetchResponse
 	10, // 9: swarm.v1.Frame.ibltSketch:type_name -> swarm.v1.IBLTSketch
 	11, // 10: swarm.v1.Frame.ibltWant:type_name -> swarm.v1.IBLTWant
-	0,  // 11: swarm.v1.EagerPush.record:type_name -> swarm.v1.Record
-	9,  // 12: swarm.v1.IBLTSketch.cells:type_name -> swarm.v1.IBLTCell
-	0,  // 13: swarm.v1.MerkleRange.records:type_name -> swarm.v1.Record
-	14, // [14:14] is the sub-list for method output_type
-	14, // [14:14] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	14, // 11: swarm.v1.Frame.request:type_name -> swarm.v1.TopicRequest
+	15, // 12: swarm.v1.Frame.response:type_name -> swarm.v1.TopicResponse
+	0,  // 13: swarm.v1.EagerPush.record:type_name -> swarm.v1.Record
+	9,  // 14: swarm.v1.IBLTSketch.cells:type_name -> swarm.v1.IBLTCell
+	0,  // 15: swarm.v1.MerkleRange.records:type_name -> swarm.v1.Record
+	0,  // 16: swarm.v1.TopicRequest.record:type_name -> swarm.v1.Record
+	0,  // 17: swarm.v1.TopicResponse.record:type_name -> swarm.v1.Record
+	18, // [18:18] is the sub-list for method output_type
+	18, // [18:18] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_swarm_proto_init() }
@@ -1350,6 +1551,8 @@ func file_swarm_proto_init() {
 		(*Frame_FetchResp)(nil),
 		(*Frame_IbltSketch)(nil),
 		(*Frame_IbltWant)(nil),
+		(*Frame_Request)(nil),
+		(*Frame_Response)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -1357,7 +1560,7 @@ func file_swarm_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_swarm_proto_rawDesc), len(file_swarm_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   14,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

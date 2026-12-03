@@ -62,6 +62,10 @@ type nodeImpl struct {
 	// Transport — set on Start via Wire().
 	tport Transport
 
+	// reqs holds the request-response handlers, waiting requests and the
+	// requests already taken (request.go).
+	reqs requestState
+
 	// beforeStartLock, when set, runs in Start after its first stopped check
 	// and before it takes lifeMu, the window a concurrent Stop can land in;
 	// TestStopInsideStartsWindowReturnsStart sets it, and it is nil otherwise.
@@ -145,6 +149,8 @@ func Wire(n Node, t Transport) error {
 	impl.merkle.SetOnApplied(impl.recordAccepted)
 	impl.content = newContentTopic(impl)
 	impl.plum.SetFetchHandlers(impl.content.handleFetchRequest, impl.content.handleFetchResponse)
+	impl.plum.onRequest = impl.handleRequest
+	impl.plum.onResponse = impl.handleResponse
 
 	t.OnReceive(func(from NodeID, frame []byte) {
 		if impl.stopped.Load() {

@@ -82,6 +82,8 @@ message Frame {
     ContentFetchResponse fetchResp = 9;      // point-to-point content reply
     IBLTSketch           ibltSketch = 10;    // set-difference sketch of a topic, answering a probe that asked for one
     IBLTWant             ibltWant = 11;      // the record versions a sketch showed only its sender holds
+    TopicRequest         request = 12;       // a signed request to one node or along the eager tree
+    TopicResponse        response = 13;      // a signed answer, back to the requester
   }
 }
 
@@ -202,4 +204,31 @@ message MerkleRange {
 message Keepalive {
   uint64 nonce = 1;
   bool   reply = 2;
+}
+
+// TopicRequest asks for answers on a topic. record is the request: its topic,
+// the requester's nodeId, an hlc that names the request among the requester's,
+// the body, and a signature over the record's canonical bytes followed by
+// "SREQ", the addressee and the deadline (swarm/request.go), so neither can be
+// changed in transit and the request cannot be replayed as a stored record.
+message TopicRequest {
+  Record record = 1;
+  bytes  to = 2;              // the one node asked; empty asks every node the request reaches on the eager tree
+  int64  deadlineUnixMs = 3;  // the requester's deadline; a node drops the request once it has passed
+  uint32 ttl = 4;             // eager-tree hops left
+}
+
+// TopicResponse answers a TopicRequest. It goes to the requester directly when
+// the responder holds a session with it, and otherwise back along the path the
+// request took, each hop verifying it before relaying it towards the neighbour
+// the request came from, because a frame sent to a node with no session is
+// dropped.
+// record carries the topic, the responder's nodeId and hlc and the answer
+// body, signed with "SRSP", the requester, the request's hlc and the error
+// appended, so an answer binds to the one request it answers.
+message TopicResponse {
+  Record record = 1;
+  bytes  requester = 2;
+  uint64 requestHlc = 3;
+  string error = 4;           // the responder's refusal; empty on success
 }

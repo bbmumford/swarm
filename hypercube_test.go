@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"sort"
 	"testing"
+
+	"github.com/bbmumford/swarm/gossip"
 )
 
 // treeEngine builds a Plumtree engine for self with the given peers known and
@@ -112,7 +114,19 @@ func TestHypercubeRank(t *testing.T) {
 			t.Fatalf("rank of %s (%d) should be below %s (%d)", order[i-1], r[order[i-1]], order[i], r[order[i]])
 		}
 	}
-	if hypercubeDims(1) != 0 || hypercubeDims(2) != 1 || hypercubeDims(8) != 3 || hypercubeDims(9) != 4 {
-		t.Fatalf("hypercubeDims: %d %d %d %d", hypercubeDims(1), hypercubeDims(2), hypercubeDims(8), hypercubeDims(9))
+	// Of sixteen members, n00's cube neighbours (positions 1, 2, 4 and 8) all
+	// rank below every other member, though position 3 is nearer by XOR than
+	// neighbour position 8.
+	r16 := hypercubeRank("n00", without(members(16), "n00"))
+	nbrs := map[NodeID]bool{"n01": true, "n02": true, "n04": true, "n08": true}
+	for nb := range nbrs {
+		for id, rk := range r16 {
+			if !nbrs[id] && rk <= r16[nb] {
+				t.Fatalf("rank of %s (%d) is not above neighbour %s (%d)", id, rk, nb, r16[nb])
+			}
+		}
+	}
+	if gossip.Dims(1) != 0 || gossip.Dims(2) != 1 || gossip.Dims(8) != 3 || gossip.Dims(9) != 4 {
+		t.Fatalf("gossip.Dims: %d %d %d %d", gossip.Dims(1), gossip.Dims(2), gossip.Dims(8), gossip.Dims(9))
 	}
 }

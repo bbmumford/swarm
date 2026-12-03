@@ -27,6 +27,16 @@ What a node stores and how copies converge:
   signed message that each subscriber receives once and no store keeps: it
   rides the eager tree with a hop budget, duplicates are dropped, and a node
   away while it travels never sees it.
+- **Requests.** `Request` (the `Requester` the node implements) sends a signed
+  request on a topic to one node, or along the eager tree to every node it
+  reaches; each node whose `HandleRequests` handler serves the topic answers
+  with a signed reply that goes to the requester directly when it is a peer and
+  otherwise back along the path the request took, each hop verifying it before
+  passing it on (a transport delivers only to connected peers). The requester
+  gathers one answer per responder until its context deadline or the response
+  bound (`RequestOptions.MaxResponses`). The addressee and the deadline are
+  signed with the request, and an answer is signed with the request it answers,
+  so neither can be redirected; both pass the same inbound checks as records.
 - **Observer tombstones.** Other nodes can attest that a node has gone silent.
   When enough distinct observers attest within a window
   (`SetObserverQuorum`), each store tombstones every slot that node holds on the
@@ -105,14 +115,17 @@ with any of its kinds.
 | package | what it holds |
 |---|---|
 | `swarm` | `Node`, `New`, `Wire`, `Config`, `Record`, `Topic`, `Transport`, `HLC`, `ContentTopic`, `WireVersions` |
+| `swarm/gossip` | the gossip frame family loom's exchange driver speaks: the G1, GB, G4 and G6 frame codecs and the bounded record pull, the record set and the store ports the driver reads, PEX, and the hypercube (with its extended routing) that the eager tree is seeded from |
 | `swarm/proto/pb` | the protobuf messages generated from `proto/*.proto`: peer records, content adverts and fetches, and the device agents' topic payloads |
 | `swarm/sim` | a deterministic network simulator that drives nodes on virtual time (`Config.NowFn`, `DisableBackgroundTicker`, `Node.Tick`), used by the tests |
 | `swarm/swarmtest` | `AcceptAll` and `AcceptAllObservers`, the trust gates for tests that trust every proved node |
+| `swarm/vivaldi` | Vivaldi network coordinates: a node's position in latency space, updated from round-trip samples, with each peer's predicted round trip smoothed by aether's `metrics.EWMA` |
 
 ## Dependencies
 
-- `github.com/ORBTR/aether`: `NewNodeID`, the NodeID every record binds to, and
-  `WireVersions`, the type of the `swarm.frames` entry.
+- `github.com/ORBTR/aether`: `NewNodeID`, the NodeID every record binds to,
+  `WireVersions`, the type of the `swarm.frames` entry, and `metrics.EWMA`, the
+  smoother `swarm/vivaldi` uses.
 - `google.golang.org/protobuf`, for `proto/pb`.
 
 ## Used by
@@ -137,7 +150,9 @@ Pure Go, no cgo and no build tags. The module's `go` directive is 1.25.0.
 ## Licence
 
 MIT. Copyright (c) 2026 Brandon Miller-Mumford. The full text is in
-[LICENSE](LICENSE).
+[LICENSE](LICENSE). `vivaldi/coords.go` is a port of pollen's
+`pkg/coords/coords.go` (github.com/sambigeara/pollen) and keeps its own notice:
+copyright 2026 Sam Lock, Apache-2.0.
 
 ## Contributing
 
