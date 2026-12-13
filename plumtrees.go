@@ -330,15 +330,7 @@ func (e *plumtreesEngine) handleEager(from NodeID, ep *pb.EagerPush) error {
 	// attestations live in the witness sets, not the slots.
 	if !applied && accumulated && r.IsObserverAttestation() {
 		if ep.Ttl > 1 {
-			frame, err := encodeFrame(frameEagerPush(r, ep.Ttl-1))
-			if err == nil {
-				for _, edge := range e.bestTreeEdges() {
-					if edge == from {
-						continue
-					}
-					_ = e.tport.Send(edge, frame)
-				}
-			}
+			e.relayAttestation(from, r, ep.Ttl-1)
 		}
 		return nil
 	}
@@ -368,13 +360,40 @@ func (e *plumtreesEngine) handleEager(from NodeID, ep *pb.EagerPush) error {
 		e.onApplied(r)
 	}
 
-	// Forward to OTHER tree edges (not back to sender), decrement TTL
+	// Forward to OTHER tree edges (not back to sender), decrement TTL. An
+	// attestation that crossed quorum here is still one every other observer
+	// must count, so it travels as the below-quorum relay above does: the
+	// relay of another attestation, handled on its own goroutine, may not
+	// have promoted this node's tree edges yet, and eagerForward over the
+	// edges already held would then send it to nobody.
 	if ep.Ttl > 1 {
-		e.eagerForward(from, r, ep.Ttl-1)
+		if r.IsObserverAttestation() {
+			e.relayAttestation(from, r, ep.Ttl-1)
+		} else {
+			e.eagerForward(from, r, ep.Ttl-1)
+		}
 	}
 	// Also lazy-push to non-tree edges
 	e.lazyPushToNonTreeEdges(r)
 	return nil
+}
+
+// relayAttestation eager-pushes the observer attestation r, with ttl, to
+// every tree edge bestTreeEdges holds or promotes except from. handleEager
+// relays each fresh attestation this way, below quorum or crossing it, so
+// it reaches the observers beyond this node whatever tree edges this node
+// had promoted when it arrived.
+func (e *plumtreesEngine) relayAttestation(from NodeID, r Record, ttl uint32) {
+	frame, err := encodeFrame(frameEagerPush(r, ttl))
+	if err != nil {
+		return
+	}
+	for _, edge := range e.bestTreeEdges() {
+		if edge == from {
+			continue
+		}
+		_ = e.tport.Send(edge, frame)
+	}
 }
 
 // handleIHave processes a lazy-push announcement.
