@@ -88,6 +88,9 @@ func (n *nodeImpl) Broadcast(topic Topic, body []byte) error {
 	if n.stopped.Load() {
 		return ErrStopped
 	}
+	if !n.engines.Load() {
+		return ErrNotWired
+	}
 	if len(body) > n.cfg.MaxRecordBytes {
 		return ErrTooLarge
 	}
