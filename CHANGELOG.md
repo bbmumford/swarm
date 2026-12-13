@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/bbmumford/swarm/compare/v0.6.0...v0.6.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* publishing on a node that Wire has not joined to a transport returns ErrNotWired instead of dereferencing a nil engine: Publish, PublishKeyed, the three tombstone publishes, Broadcast and Request all read one flag that Wire sets once its engines exist, and node.go and request.go are split by concern so no file passes 500 lines ([71f19ef](https://github.com/bbmumford/swarm/commit/71f19efd58f0b71eda4729cb632b223ba320d7c9))
+
 ## [0.6.0](https://github.com/bbmumford/swarm/compare/v0.5.0...v0.6.0) (2026-12-03)
 
 
