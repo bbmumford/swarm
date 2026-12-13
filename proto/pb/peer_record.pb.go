@@ -138,28 +138,28 @@ func (QuarantineState) EnumDescriptor() ([]byte, []int) {
 type Address_Transport int32
 
 const (
-	Address_UNKNOWN   Address_Transport = 0
-	Address_NOISE_UDP Address_Transport = 1
-	Address_WEBSOCKET Address_Transport = 2
-	Address_GRPC      Address_Transport = 3
-	Address_HTTP      Address_Transport = 4
+	Address_UNKNOWN Address_Transport = 0
+	Address_NOISE   Address_Transport = 1
+	Address_WS      Address_Transport = 2
+	Address_GRPC    Address_Transport = 3
+	Address_TLS     Address_Transport = 4 // the TLS bootstrap: an HTTPS request on host:port upgraded into a mesh session
 )
 
 // Enum value maps for Address_Transport.
 var (
 	Address_Transport_name = map[int32]string{
 		0: "UNKNOWN",
-		1: "NOISE_UDP",
-		2: "WEBSOCKET",
+		1: "NOISE",
+		2: "WS",
 		3: "GRPC",
-		4: "HTTP",
+		4: "TLS",
 	}
 	Address_Transport_value = map[string]int32{
-		"UNKNOWN":   0,
-		"NOISE_UDP": 1,
-		"WEBSOCKET": 2,
-		"GRPC":      3,
-		"HTTP":      4,
+		"UNKNOWN": 0,
+		"NOISE":   1,
+		"WS":      2,
+		"GRPC":    3,
+		"TLS":     4,
 	}
 )
 
@@ -791,7 +791,7 @@ const file_peer_record_proto_rawDesc = "" +
 	"\fcapabilities\x18\t \x01(\v2\x16.swarm.v1.CapabilitiesR\fcapabilities\x121\n" +
 	"\bnetworks\x18\n" +
 	" \x03(\v2\x15.swarm.v1.NetworkInfoR\bnetworks\x12\x10\n" +
-	"\x03sig\x18c \x01(\fR\x03sig\"\xa6\x02\n" +
+	"\x03sig\x18c \x01(\fR\x03sig\"\x9a\x02\n" +
 	"\aAddress\x129\n" +
 	"\ttransport\x18\x01 \x01(\x0e2\x1b.swarm.v1.Address.TransportR\ttransport\x12\x12\n" +
 	"\x04host\x18\x02 \x01(\tR\x04host\x12\x12\n" +
@@ -801,13 +801,13 @@ const file_peer_record_proto_rawDesc = "" +
 	"\n" +
 	"regionHint\x18\x06 \x01(\rR\n" +
 	"regionHint\x12\x14\n" +
-	"\x05scope\x18\a \x01(\tR\x05scope\"J\n" +
+	"\x05scope\x18\a \x01(\tR\x05scope\">\n" +
 	"\tTransport\x12\v\n" +
-	"\aUNKNOWN\x10\x00\x12\r\n" +
-	"\tNOISE_UDP\x10\x01\x12\r\n" +
-	"\tWEBSOCKET\x10\x02\x12\b\n" +
-	"\x04GRPC\x10\x03\x12\b\n" +
-	"\x04HTTP\x10\x04\"\xf6\x04\n" +
+	"\aUNKNOWN\x10\x00\x12\t\n" +
+	"\x05NOISE\x10\x01\x12\x06\n" +
+	"\x02WS\x10\x02\x12\b\n" +
+	"\x04GRPC\x10\x03\x12\a\n" +
+	"\x03TLS\x10\x04\"\xf6\x04\n" +
 	"\fCapabilities\x12\x14\n" +
 	"\x05roles\x18\x01 \x03(\tR\x05roles\x12\x12\n" +
 	"\x04tags\x18\x02 \x03(\tR\x04tags\x12E\n" +

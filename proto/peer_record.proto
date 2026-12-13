@@ -43,10 +43,10 @@ message PeerRecord {
 message Address {
   enum Transport {
     UNKNOWN = 0;
-    NOISE_UDP = 1;
-    WEBSOCKET = 2;
+    NOISE = 1;
+    WS = 2;
     GRPC = 3;
-    HTTP = 4;
+    TLS = 4;  // the TLS bootstrap: an HTTPS request on host:port upgraded into a mesh session
   }
 
   Transport transport = 1;
