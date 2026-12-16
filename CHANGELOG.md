@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.7.0](https://github.com/bbmumford/swarm/compare/v0.6.1...v0.7.0) (2026-12-16)
+
+
+### ⚠ BREAKING CHANGES
+
+* Address_NOISE_UDP, Address_WEBSOCKET and Address_HTTP are renamed Address_NOISE, Address_WS and Address_TLS, and their enum names read NOISE, WS and TLS; the wire values (1, 2 and 4) are unchanged.
+
+### Features
+
+* an address's transports are named NOISE, WS, GRPC and TLS, and AddressProtocol maps each transport to its aether protocol ([14eede7](https://github.com/bbmumford/swarm/commit/14eede716425db98928be92ddcb0eda60b10416b))
+
+
+### Bug Fixes
+
+* an observer attestation that crosses quorum on a relaying node is relayed over bestTreeEdges like one below quorum, so when two observers' attestations arrive at once the second still reaches the other observer instead of going out only over the tree edges the first one's relay has not yet promoted ([16ed9f2](https://github.com/bbmumford/swarm/commit/16ed9f21b3f3dd35fb85006fd5b4b339b4074328))
+* swarm requires aether v0.5.0, whose ProtoTLS is the protocol AddressProtocol returns for a TLS address ([21a95c3](https://github.com/bbmumford/swarm/commit/21a95c34ccdec4404b2eafc92394314a910a4a7d))
+
 ## [0.6.1](https://github.com/bbmumford/swarm/compare/v0.6.0...v0.6.1) (2026-12-13)
 
 
