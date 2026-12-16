@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/bbmumford/swarm/compare/v0.7.0...v0.8.0) (2026-12-16)
+
+
+### Features
+
+* a node tells its host each delivery outcome it sees for a peer, and Broadcast refuses a body past its byte budget ([98b487a](https://github.com/bbmumford/swarm/commit/98b487a4b1f7bb99d39a6784bc36a6049287bc1c))
+
 ## [0.7.0](https://github.com/bbmumford/swarm/compare/v0.6.1...v0.7.0) (2026-12-16)
 
 
