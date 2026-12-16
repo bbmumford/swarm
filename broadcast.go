@@ -3,10 +3,58 @@
 
 package swarm
 
-import "sync"
+import (
+	"sync"
+	"time"
+)
 
 // maxSeenBroadcasts bounds seenBroadcasts.
 const maxSeenBroadcasts = 2048
+
+// The broadcast budget a Config leaves at zero: 10 MiB of bodies a second with
+// a 10 MiB burst, the egress bound the in-process topic engine that Broadcast
+// replaced applied to its publishes.
+const (
+	DefaultBroadcastBytesPerSecond = 10 << 20
+	DefaultBroadcastBurstBytes     = 10 << 20
+)
+
+// broadcastBudget is the bucket Broadcast draws on: up to burst bytes, refilled
+// at rate bytes a second on the node's clock, full at construction. A clock
+// that reads earlier than the last take restarts the refill from that reading
+// and adds nothing.
+type broadcastBudget struct {
+	mu     sync.Mutex
+	rate   float64
+	burst  float64
+	tokens float64
+	last   time.Time
+	now    func() time.Time
+}
+
+func newBroadcastBudget(rate, burst int, now func() time.Time) *broadcastBudget {
+	if now == nil {
+		now = time.Now
+	}
+	return &broadcastBudget{rate: float64(rate), burst: float64(burst), tokens: float64(burst), last: now(), now: now}
+}
+
+// take spends n bytes and reports whether they were left; a refused take
+// spends nothing.
+func (b *broadcastBudget) take(n int) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	now := b.now()
+	if d := now.Sub(b.last); d > 0 {
+		b.tokens = min(b.burst, b.tokens+d.Seconds()*b.rate)
+	}
+	b.last = now
+	if float64(n) > b.tokens {
+		return false
+	}
+	b.tokens -= float64(n)
+	return true
+}
 
 // broadcastKey names one broadcast: its origin's signed (topic, node, HLC).
 type broadcastKey struct {
@@ -81,9 +129,10 @@ func (e *plumtreesEngine) pushBroadcast(except NodeID, r Record, ttl uint32) {
 	}
 }
 
-// Broadcast implements Broadcaster: the message is signed, marked seen so its
-// echoes are dropped, delivered to this node's own subscribers and pushed to
-// the tree edges with the full eager hop budget.
+// Broadcast implements Broadcaster: a body the broadcast budget still covers is
+// signed, marked seen so its echoes are dropped, delivered to this node's own
+// subscribers and pushed to the tree edges with the full eager hop budget; one
+// it does not cover is refused with ErrBroadcastBudget before any of that.
 func (n *nodeImpl) Broadcast(topic Topic, body []byte) error {
 	if n.stopped.Load() {
 		return ErrStopped
@@ -93,6 +142,9 @@ func (n *nodeImpl) Broadcast(topic Topic, body []byte) error {
 	}
 	if len(body) > n.cfg.MaxRecordBytes {
 		return ErrTooLarge
+	}
+	if !n.bcast.take(len(body)) {
+		return ErrBroadcastBudget
 	}
 	r := Record{
 		Topic:     topic,

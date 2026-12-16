@@ -74,6 +74,11 @@ type plumtreesEngine struct {
 	// keepalives and seeds the tree without regard to RTT.
 	policy     *netpolicy.Engine
 	onLiveness func(NodeID, bool, time.Duration)
+
+	// onDelivery hears each keepalive answered (true) and each probe found
+	// unanswered (false); SetDelivery (keepalive.go) sets it, and nil
+	// reports nothing.
+	onDelivery func(NodeID, bool)
 }
 
 type ihaveKey struct {

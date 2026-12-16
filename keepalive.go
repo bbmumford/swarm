@@ -33,35 +33,37 @@ func (pt *peerTable) keepaliveTargets() []NodeID {
 
 // probe decides id's keepalive at now. While the last probe is younger than
 // interval it returns 0. Otherwise it counts a last probe still unanswered as
-// a miss, demotes the peer once its misses in a row reach limit, whether or
-// not it has ever answered (demoted reports that this call did), and returns
-// the nonce of a new probe. A now before the last probe, which a clock
-// stepped back gives, restarts the interval from now and counts nothing.
-func (pt *peerTable) probe(id NodeID, now time.Time, interval time.Duration, limit int) (nonce uint64, demoted bool) {
+// a miss (missed reports that this call counted one), demotes the peer once
+// its misses in a row reach limit, whether or not it has ever answered
+// (demoted reports that this call did), and returns the nonce of a new probe.
+// A now before the last probe, which a clock stepped back gives, restarts the
+// interval from now and counts nothing.
+func (pt *peerTable) probe(id NodeID, now time.Time, interval time.Duration, limit int) (nonce uint64, missed, demoted bool) {
 	pt.mu.RLock()
 	p, ok := pt.ctxBy[id]
 	pt.mu.RUnlock()
 	if !ok {
-		return 0, false
+		return 0, false, false
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if now.Before(p.pingSent) {
 		p.pingSent = now
-		return 0, false
+		return 0, false, false
 	}
 	if !p.pingSent.IsZero() && now.Sub(p.pingSent) < interval {
-		return 0, false
+		return 0, false, false
 	}
 	if p.pingNonce != 0 {
 		p.missed++
+		missed = true
 		if !p.demoted && p.missed >= limit {
 			p.demoted, p.isTreeEdge, demoted = true, false, true
 		}
 	}
 	nonce = pt.nonces.Add(1)
 	p.pingNonce, p.pingSent = nonce, now
-	return nonce, demoted
+	return nonce, missed, demoted
 }
 
 // answered takes id's answer carrying nonce at now. A nonce that is not the
@@ -113,6 +115,12 @@ func (e *plumtreesEngine) SetLiveness(policy *netpolicy.Engine, hook func(NodeID
 	e.policy, e.onLiveness = policy, hook
 }
 
+// SetDelivery installs the hook told of each keepalive answered (true) and each
+// probe found unanswered (false). Wire calls it with Config.OnPeerDelivery.
+func (e *plumtreesEngine) SetDelivery(hook func(NodeID, bool)) {
+	e.onDelivery = hook
+}
+
 // keepaliveTick probes each keepalive target whose profile interval has passed
 // since its last probe, demoting those its missed-keepalive limit finds
 // silent. Tick calls it; with no policy installed it does nothing.
@@ -122,7 +130,10 @@ func (e *plumtreesEngine) keepaliveTick(now time.Time) {
 	}
 	for _, id := range e.peers.keepaliveTargets() {
 		prof := e.policy.PeerProfile(string(id), now)
-		nonce, demoted := e.peers.probe(id, now, prof.KeepaliveInterval, prof.MissedKeepalives)
+		nonce, missed, demoted := e.peers.probe(id, now, prof.KeepaliveInterval, prof.MissedKeepalives)
+		if missed && e.onDelivery != nil {
+			e.onDelivery(id, false)
+		}
 		if demoted && e.onLiveness != nil {
 			srtt, _ := e.peers.liveness(id)
 			e.onLiveness(id, true, srtt)
@@ -152,6 +163,9 @@ func (e *plumtreesEngine) handleKeepalive(from NodeID, k *pb.Keepalive) error {
 		return e.tport.Send(from, frame)
 	}
 	ok, restored, srtt := e.peers.answered(from, nonce, e.nowFn())
+	if ok && e.onDelivery != nil {
+		e.onDelivery(from, true)
+	}
 	if ok && restored && e.onLiveness != nil {
 		e.onLiveness(from, false, srtt)
 	}

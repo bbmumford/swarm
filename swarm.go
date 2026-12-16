@@ -271,6 +271,27 @@ type Config struct {
 	// (demoted false), with its smoothed RTT. It runs on the tick or receive
 	// path, so it must be quick and must not call back into the node.
 	OnPeerLiveness func(peer NodeID, demoted bool, srtt time.Duration)
+
+	// OnPeerDelivery, when non-nil, is told each delivery outcome the node
+	// sees for a peer: a keepalive probe answered (delivered true), a probe
+	// that the next keepalive finds unanswered (false), and a frame the
+	// transport refused to queue for the peer (false). A frame the transport
+	// queued is not reported, since only an answer shows it arrived. It runs
+	// on the tick, receive and send paths, so it must be quick and must not
+	// call back into the node.
+	OnPeerDelivery func(peer NodeID, delivered bool)
+
+	// BroadcastBytesPerSecond and BroadcastBurstBytes bound what this node's
+	// Broadcast calls hand the transport: a budget of BroadcastBurstBytes,
+	// refilled at BroadcastBytesPerSecond on the node's clock, from which each
+	// Broadcast takes its body's length; a body larger than what is left is
+	// refused with ErrBroadcastBudget. Zero selects
+	// DefaultBroadcastBytesPerSecond, and DefaultBroadcastBurstBytes or
+	// MaxRecordBytes, whichever is larger. New refuses a negative value, and a
+	// burst below MaxRecordBytes, which could never admit a body of the size
+	// Broadcast accepts, with ErrInvalidConfig.
+	BroadcastBytesPerSecond int
+	BroadcastBurstBytes     int
 }
 
 // Defaults for the observer-tombstone (N-of-M witness) gate.

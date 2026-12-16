@@ -48,4 +48,11 @@ var (
 	// transport. Re-wiring would silently discard plumtree/merkle state
 	// and leave the old transport's callbacks dangling.
 	ErrAlreadyWired = errors.New("swarm: already wired")
+
+	// ErrBroadcastBudget is returned by Broadcast when its body is larger
+	// than what is left of the node's broadcast budget
+	// (Config.BroadcastBytesPerSecond, Config.BroadcastBurstBytes). The
+	// broadcast is refused before it is signed, delivered or pushed, so the
+	// caller may retry it later, drop it or report it.
+	ErrBroadcastBudget = errors.New("swarm: broadcast budget spent")
 )

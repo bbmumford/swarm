@@ -51,6 +51,9 @@ type nodeImpl struct {
 	// checks before it can reach the store. Built in Wire from Config.
 	gate *inboundGate
 
+	// bcast is the budget Broadcast takes each body's length from (broadcast.go).
+	bcast *broadcastBudget
+
 	// Atomic role/partition
 	role      atomic.Uint32 // Role
 	partition atomic.Value  // string
@@ -93,6 +96,18 @@ func New(cfg Config) (Node, error) {
 	if cfg.MaxRecordBytes <= 0 {
 		cfg.MaxRecordBytes = 16384
 	}
+	if cfg.BroadcastBytesPerSecond < 0 || cfg.BroadcastBurstBytes < 0 {
+		return nil, ErrInvalidConfig
+	}
+	if cfg.BroadcastBytesPerSecond == 0 {
+		cfg.BroadcastBytesPerSecond = DefaultBroadcastBytesPerSecond
+	}
+	if cfg.BroadcastBurstBytes == 0 {
+		cfg.BroadcastBurstBytes = max(DefaultBroadcastBurstBytes, cfg.MaxRecordBytes)
+	}
+	if cfg.BroadcastBurstBytes < cfg.MaxRecordBytes {
+		return nil, ErrInvalidConfig
+	}
 	if cfg.TreeDegree <= 0 {
 		cfg.TreeDegree = 4
 	}
@@ -114,6 +129,7 @@ func New(cfg Config) (Node, error) {
 		subs:      make(map[Topic]map[uint64]Subscriber),
 		onPaused:  cfg.OnPaused,
 		onResumed: cfg.OnResumed,
+		bcast:     newBroadcastBudget(cfg.BroadcastBytesPerSecond, cfg.BroadcastBurstBytes, cfg.NowFn),
 	}
 	n.store.setCaps(cfg.MaxTopics, cfg.MaxRecordsPerTopic, cfg.MaxKeysPerNodePerTopic, cfg.MaxAttestationsPerTarget)
 	if cfg.TopicMerge != nil {
@@ -139,6 +155,9 @@ func Wire(n Node, t Transport) error {
 		// leaves the previous transport's callbacks dangling — refuse.
 		return ErrAlreadyWired
 	}
+	if impl.cfg.OnPeerDelivery != nil {
+		t = deliveryTransport{Transport: t, report: impl.cfg.OnPeerDelivery}
+	}
 	impl.tport = t
 	impl.gate = newInboundGate(impl.cfg)
 
@@ -146,6 +165,7 @@ func Wire(n Node, t Transport) error {
 	impl.plum.SetInboundGate(impl.gate)
 	impl.plum.SetMaxPendingIHaves(impl.cfg.MaxPendingIHaves)
 	impl.plum.SetLiveness(impl.cfg.NetworkPolicy, impl.cfg.OnPeerLiveness)
+	impl.plum.SetDelivery(impl.cfg.OnPeerDelivery)
 	impl.merkle = newMerkle(impl.store, impl.peers, t, impl.cfg.NowFn, impl.cfg.MerkleProbeInterval)
 	impl.merkle.SetInboundGate(impl.gate)
 	impl.plum.SetMerkle(impl.merkle)
